@@ -67,6 +67,8 @@ dialog{background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-ra
 dialog::backdrop{background:#0009}dialog h3{margin-bottom:4px;overflow-wrap:anywhere}
 dialog .col{display:flex;flex-direction:column;gap:8px;margin:14px 0}
 progress{width:100%;accent-color:var(--ac)}#dm{font-size:13px;color:var(--mu);margin-top:6px}
+[hidden]{display:none!important}
+#dname{margin-bottom:0}#dname label{font-weight:600;font-size:13px}#dname small{color:var(--mu);font-size:12px}#dname input{width:100%}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
 #toast.show{opacity:1}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -133,6 +135,11 @@ progress{width:100%;accent-color:var(--ac)}#dm{font-size:13px;color:var(--mu);ma
 
 <dialog id="dlg">
   <h3 id="dt"></h3><p id="ds" style="color:var(--mu);font-size:13px"></p>
+  <div class="col" id="dname">
+    <label for="fname">Nama video (opsional)</label>
+    <input type="text" id="fname" maxlength="120" autocomplete="off">
+    <small>Kosongkan kolom ini jika ingin nama otomatis dari sistem.</small>
+  </div>
   <div class="col" id="dbtns">
     <button id="d1" class="pri"></button>
     <button id="d2"></button>
@@ -313,18 +320,23 @@ $('sub').onchange=async e=>{
 function save_(b,name){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 const base=n=>n.replace(/\.[^.]+$/,'');
 const ext=it=>((it.file?it.file.name:it.name).match(/\.(\w{2,4})$/)||[,'mp4'])[1].toLowerCase();
+/* nama unduhan: dari kolom jika diisi, kalau kosong pakai nama otomatis */
+const custom=x=>{let s=$('fname').value.replace(/[\\/:*?"<>|\u0000-\u001f]/g,'').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+  return s.replace(new RegExp('\\.'+x+'$','i'),'').trim()};
+const dlName=(it,x)=>custom(x)||base(it.name);
 function openDl(){
   const it=cur();if(!it)return;const d=$('dlg');$('dt').textContent=it.name;$('dp').hidden=true;$('dm').textContent='';
-  if(it.yt){$('ds').textContent='Video YouTube tidak bisa diunduh dari halaman ini. Untuk menyimpannya, pakai fitur unduhan resmi YouTube (YouTube Premium) atau YouTube Studio jika itu video milikmu.';$('dbtns').hidden=true}
-  else{$('dbtns').hidden=false;$('ds').textContent=it.file?'File dari perangkatmu.':'Link langsung. Server asal harus mengizinkan unduhan.';
+  $('fname').value='';$('fname').placeholder=base(it.name);
+  if(it.yt){$('ds').textContent='Video YouTube tidak bisa diunduh dari halaman ini. Untuk menyimpannya, pakai fitur unduhan resmi YouTube (YouTube Premium) atau YouTube Studio jika itu video milikmu.';$('dbtns').hidden=true;$('dname').hidden=true}
+  else{$('dbtns').hidden=false;$('dname').hidden=false;$('ds').textContent=it.file?'File dari perangkatmu.':'Link langsung. Server asal harus mengizinkan unduhan.';
     ic($('d1'),'dl',ext(it)==='mp4'?'Unduh video (MP4)':`Unduh video (format asli: ${ext(it).toUpperCase()})`);ic($('d2'),'dl','Unduh audio (MP3)')}
   $('d1').disabled=$('d2').disabled=false;d.showModal();
 }
 $('dl').onclick=openDl;$('dc').onclick=()=>$('dlg').close();
 $('d1').onclick=async()=>{
   const it=cur(),m=$('dm');
-  if(it.file)return save_(it.file,it.file.name);
-  try{m.textContent='Mengunduh...';const r=await fetch(it.src);if(!r.ok)throw 0;save_(await r.blob(),base(it.name)+'.'+ext(it));m.textContent='Selesai.'}
+  if(it.file){const n=custom(ext(it));const fn=n?n+'.'+ext(it):it.file.name;save_(it.file,fn);m.textContent='Disimpan sebagai '+fn;return}
+  try{m.textContent='Mengunduh...';const r=await fetch(it.src);if(!r.ok)throw 0;const fn=dlName(it,ext(it))+'.'+ext(it);save_(await r.blob(),fn);m.textContent='Selesai, disimpan sebagai '+fn}
   catch(e){m.textContent='Server tidak mengizinkan unduhan langsung, jadi link dibuka di tab baru. Simpan dari sana (klik kanan, Simpan video).';window.open(it.src,'_blank')}
 };
 const lame=()=>window.lamejs?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js';s.onload=ok;s.onerror=no;document.head.append(s)});
@@ -350,7 +362,7 @@ $('d2').onclick=async()=>{
         if(k%15===0){pg.value=i/pcm[0].length;await new Promise(r=>setTimeout(r))}}
       out.push(enc.flush());blob=new Blob(out,{type:'audio/mpeg'});
     }catch(err){blob=wav(pcm,sr);e='wav';toast('Encoder MP3 tidak bisa dimuat, disimpan sebagai WAV')}
-    pg.value=1;save_(blob,base(it.name)+'.'+e);m.textContent='Selesai, audio disimpan sebagai '+e.toUpperCase()+'.';
+    pg.value=1;const fn=dlName(it,e)+'.'+e;save_(blob,fn);m.textContent='Selesai, audio disimpan sebagai '+fn;
   }catch(err){m.textContent='Gagal mengambil audio. File mungkin tidak punya trek audio, formatnya tidak didukung, atau link dibatasi CORS.';pg.hidden=true}
   $('d1').disabled=$('d2').disabled=false;
 };
