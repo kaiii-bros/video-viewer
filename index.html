@@ -67,6 +67,22 @@ dialog{background:var(--sf);color:var(--tx);border:1px solid var(--ln);border-ra
 dialog::backdrop{background:#0009}dialog h3{margin-bottom:4px;overflow-wrap:anywhere}
 dialog .col{display:flex;flex-direction:column;gap:8px;margin:14px 0}
 progress{width:100%;accent-color:var(--ac)}#dm{font-size:13px;color:var(--mu);margin-top:6px}
+/* TikTok downloader */
+.tt{background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.tt h2{font-size:16px;margin-bottom:10px}
+.ttf{display:flex;gap:8px;flex-wrap:wrap}
+.ttf input[type=text]{flex:1;min-width:200px}
+.ttst{margin-top:10px;color:var(--mu);display:flex;align-items:center;gap:8px;font-size:13px}
+.spin{width:16px;height:16px;border:2px solid var(--ln);border-top-color:var(--ac);border-radius:50%;animation:ttsp .8s linear infinite;flex:none}
+@keyframes ttsp{to{transform:rotate(360deg)}}
+.tterr{margin-top:10px;color:#ff6b7a;font-size:13px;overflow-wrap:anywhere}
+.ttres{margin-top:12px;display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.ttres img{width:120px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:var(--bg);border:1px solid var(--ln)}
+.ttin{flex:1;min-width:200px;display:flex;flex-direction:column;gap:6px}
+.ttin b{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.ttin span,.ttin small{color:var(--mu);font-size:13px}
+.ttin .btn{align-self:flex-start;text-decoration:none;margin-top:4px}
+@media(max-width:520px){.ttf button{flex:1}.ttres img{width:96px}}
 [hidden]{display:none!important}
 #dname{margin-bottom:0}#dname label{font-weight:600;font-size:13px}#dname small{color:var(--mu);font-size:12px}#dname input{width:100%}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:9px 16px;border-radius:99px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
@@ -83,6 +99,25 @@ progress{width:100%;accent-color:var(--ac)}#dm{font-size:13px;color:var(--mu);ma
   <input type="text" id="url" placeholder="Tempel link video (.mp4, .webm) atau YouTube / youtu.be">
   <button id="addUrl">Tambah</button>
 </div>
+
+<section class="tt" aria-labelledby="tth">
+  <h2 id="tth">Unduh video TikTok</h2>
+  <form class="ttf" id="ttForm" novalidate>
+    <input type="text" id="ttUrl" placeholder="Tempel link video TikTok" inputmode="url" autocomplete="off" aria-label="Link video TikTok">
+    <button type="button" id="ttPaste">Paste</button>
+    <button type="submit" id="ttGo" class="pri">Download</button>
+  </form>
+  <div class="ttst" id="ttLoad" hidden><span class="spin"></span><span>Mengambil info video...</span></div>
+  <p class="tterr" id="ttErr" role="alert" hidden></p>
+  <div class="ttres" id="ttRes" hidden>
+    <img id="ttImg" alt="Thumbnail video" referrerpolicy="no-referrer">
+    <div class="ttin">
+      <b id="ttTitle"></b><span id="ttAuth"></span><small id="ttInfo"></small>
+      <a class="btn pri" id="ttDl" target="_blank" rel="noopener noreferrer" download></a>
+      <small>Link unduhan berlaku sementara. Jika kedaluwarsa, tekan Download lagi.</small>
+    </div>
+  </div>
+</section>
 
 <div class="app" id="app">
 <main>
@@ -391,6 +426,40 @@ document.addEventListener('keydown',e=>{
 });
 if('mediaSession' in navigator){const a=(n,f)=>{try{navigator.mediaSession.setActionHandler(n,f)}catch(e){}};a('play',toggle);a('pause',toggle);a('previoustrack',prev);a('nexttrack',()=>$('next').click())}
 setInterval(()=>{try{if(v.src&&cur())save()}catch(e){}},15000);
+
+/* ---------- TikTok downloader ---------- */
+(()=>{
+  const el=id=>document.getElementById(id), inp=el('ttUrl'), go=el('ttGo');
+  const looksTikTok=u=>/^(https?:\/\/)?((www|m|vm|vt)\.)?tiktok\.com\//i.test(u.trim());
+  const err=m=>{const e=el('ttErr');e.textContent=m||'';e.hidden=!m};
+  const busy=b=>{go.disabled=b;el('ttPaste').disabled=b;el('ttLoad').hidden=!b};
+  ic(el('ttDl'),'dl','Unduh video (MP4)');
+  el('ttPaste').onclick=async()=>{
+    try{const t=await navigator.clipboard.readText();if(t){inp.value=t.trim();inp.focus()}else toast('Clipboard kosong')}
+    catch(e){toast('Izin clipboard ditolak. Tempel manual dengan Ctrl+V / tekan lama.');inp.focus()}
+  };
+  el('ttForm').onsubmit=async e=>{
+    e.preventDefault();err('');el('ttRes').hidden=true;
+    const u=inp.value.trim();
+    if(!u||!looksTikTok(u))return err('Tautan tidak valid. Tempel link video TikTok, contoh: https://www.tiktok.com/@nama/video/123...');
+    busy(true);
+    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),25000);
+    try{
+      const r=await fetch('/api/tiktok',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:u}),signal:ac.signal});
+      let j=null;try{j=await r.json()}catch(x){}
+      if(!j||!j.ok)return err((j&&j.error&&j.error.message)||(r.status===404?'Fitur unduhan belum aktif di server (api/tiktok.js belum ter-deploy).':'Terjadi kesalahan. Coba lagi.'));
+      const d=j.data;
+      el('ttTitle').textContent=d.title||'Video TikTok';
+      el('ttAuth').textContent=d.author?'Oleh '+d.author:'';
+      const bits=[];if(d.durationSeconds!=null)bits.push(fmt(d.durationSeconds));if(d.sizeMB)bits.push(d.sizeMB+(/mb/i.test(d.sizeMB)?'':' MB'));
+      el('ttInfo').textContent=bits.join(' - ');
+      const im=el('ttImg');im.hidden=!d.thumbnail;im.src=d.thumbnail||'';
+      el('ttDl').href=d.downloadUrl;
+      el('ttRes').hidden=false;
+    }catch(x){err(x&&x.name==='AbortError'?'Koneksi terlalu lama (timeout). Coba lagi.':'Tidak bisa terhubung ke server. Periksa koneksi internet.')}
+    finally{clearTimeout(to);busy(false)}
+  };
+})();
 
 /* init */
 theme(S.theme||(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark'));
